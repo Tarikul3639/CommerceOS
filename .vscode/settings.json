@@ -10,7 +10,8 @@
     "partialize",
     "skus",
     "Sslcommerz",
-    "uuidv"
+    "uuidv",
+    "variantless"
   ],
   "chat.tools.terminal.autoApprove": {
     "/^cd backend && node -e \"const p=require\\('\\./package\\.json'\\); console\\.log\\(JSON\\.stringify\\(p\\.scripts,null,2\\)\\)\"$/": {

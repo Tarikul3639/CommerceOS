@@ -614,3 +614,10 @@ Do not reread the entire codebase by default. Use this map, then inspect only th
 - Storefront: checkout initiation now uses the server-owned Checkout API rather than the removed local reservation/order-first path; COD and Stripe hosted checkout branch correctly; online providers other than Stripe are blocked until backend adapters exist. Added success polling and cancel/stock-release return pages. Storefront typecheck/build/changed-file ESLint/diff check PASS.
 - Gateway defaults are preserved: MANUAL enabled; Stripe, SSLCommerz, bKash, Nagad and Rocket disabled. No credentials were exposed and no live Stripe/real-money test was run. The only deployment was the explicitly approved local development DB migration reset/deploy; no production deployment or remote push occurred.
 - Existing unrelated root `.vscode/settings.json` and Storefront `proxy.ts` changes were preserved.
+
+
+### 2026-11-28 — Human-readable account lockout response
+- Updated the staff login lockout responses in `backend/src/modules/auth/user/services/login.service.ts` to return a stable `ACCOUNT_LOCKED` code, a plain-language message, and a separate ISO `lockedUntil` field instead of embedding a raw UTC timestamp in the message. Both newly triggered and already-active lockouts use the same response contract.
+- Updated `admin/src/lib/utils/error.ts` and `admin/src/features/auth/components/login-content.tsx` to recognize that code and format the deadline with the browser's local date/time settings. The ISO timestamp remains machine-readable in the API; invalid/missing deadlines fall back to a safe “try again later” message.
+- Verification: Backend `pnpm build` PASS; Backend `pnpm test` PASS (21 files / 71 tests); Admin `pnpm typecheck` PASS; Admin production `pnpm build` PASS; changed-file Admin ESLint PASS; `git diff --check` PASS in both app repositories.
+- No database changes, migrations, commits or pushes. Only the three login/error-handling files above are modified.
