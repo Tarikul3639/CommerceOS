@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "projectId": "bb35b0d3-e720-4bbb-9252-05e93925788d",
+  "projectName": "CommerceOS",
+  "projectPath": "/home/tarikul3639/Desktop/CommerceOS",
+  "createdAt": "2026-11-28T16:19:01.724Z",
+  "updatedAt": "2026-11-28T17:12:11.060Z",
+  "files": {
+    "context/PROJECT.md": {
+      "updatedAt": "2026-11-28T17:12:00.161Z",
+      "size": 1974
+    },
+    "context/ARCHITECTURE.md": {
+      "updatedAt": "2026-11-28T17:12:01.901Z",
+      "size": 3129
+    },
+    "context/CODING_RULES.md": {
+      "updatedAt": "2026-11-28T17:12:04.260Z",
+      "size": 2564
+    },
+    "context/DECISIONS.md": {
+      "updatedAt": "2026-11-28T17:12:06.259Z",
+      "size": 2080
+    },
+    "context/MODULES.md": {
+      "updatedAt": "2026-11-28T17:12:08.491Z",
+      "size": 1917
+    },
+    "context/DEVELOPMENT_STATUS.md": {
+      "updatedAt": "2026-11-28T17:12:11.060Z",
+      "size": 3288
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # CommerceOS — Persistent Project Context
 
-Last audited: 2026-11-19
+Last audited: 2026-11-28
 Workspace: `/home/tarikul3639/Desktop/CommerceOS`
 Projectron workspace ID: `bb35b0d3-e720-4bbb-9252-05e93925788d`
 
@@ -679,3 +679,31 @@ n
 - Added a dedicated Admin checkout summary component with responsive KPI cards and an aggregate value display. Existing search, status filters, pagination, detail snapshot and one-time recovery email action remain intact. RTK Query invalidates summary metrics after a recovery email is sent.
 - Added focused backend unit coverage for populated and empty summary responses. No schema/migration/database changes and no storefront behavior changes.
 - Verification: Backend TypeScript, Nest build, Vitest 22 files / 74 tests, changed-file ESLint; Admin typecheck, production build, changed-file ESLint; backend/admin `git diff --check` all PASS. No commit or push.
+
+
+### 2026-11-28 — Centralize payment provider strategy boundary
+- Audited Payments, Checkouts and payment-gateway integration files. The old `payments/strategies/payment-strategy.interface.ts` only contained `CheckoutLineItem`, while the actual Stripe strategy lived under infrastructure and imported a Payments-module type (dependency direction mismatch). Several provider strategy/webhook/interface placeholders were zero-byte files and were not implemented or referenced.
+- Moved the Stripe provider strategy into `backend/src/modules/payments/strategies/stripe-payment.strategy.ts`; kept the low-level Stripe SDK client and minor-unit mapper under `backend/src/infrastructure/payment-gateways/stripe/`.
+- Added the shared `PaymentStrategy` contract and `PaymentStrategyFactory`. Checkout session creation, resume/retrieve and expiry now resolve the provider adapter through the factory rather than depending on Stripe directly in general checkout orchestration/expiry.
+- Delegated Stripe webhook signature verification to `StripePaymentStrategy.constructWebhookEvent()`. The Stripe Checkout webhook controller remains in Checkouts intentionally because its event triggers Checkout-specific settlement (reservation/coupon consumption and Order creation); it now delegates signature verification to the provider strategy. The external webhook route remains unchanged.
+- Stripe-specific refund and reconciliation operations remain on the concrete Stripe adapter because their SDK types and semantics are not part of the generic hosted-session contract. Checkout settlement remains the single source of truth for Order creation.
+- Removed seven zero-byte unused placeholders (empty SSLCommerz/bKash strategies and empty gateway/webhook interfaces/types) rather than presenting unimplemented providers as active architecture. SSLCommerz and bKash are not yet registered as supported online Checkout strategies; add them only when their complete flows and tests are implemented.
+- Added `docs/architecture/payment-strategy.md` documenting module ownership, folder layout, strategy contract, provider onboarding and dependency rules.
+- Verification: backend TypeScript `pnpm exec tsc --noEmit` PASS; Nest `pnpm build` PASS; Vitest `pnpm exec vitest run` PASS (22 files / 74 tests); `git diff --check` PASS.
+- No database/schema/migration changes, commits or pushes. Admin and Storefront were not changed.
+
+### 2026-11-28 — Payment provider Clean Architecture boundary
+- Reworked the payment provider boundary around Dependency Inversion. `modules/payments/strategies` now owns provider-neutral application contracts, the strategy collection token and registry/factory. The contract no longer imports Prisma-generated provider enums or Stripe SDK types.
+- Moved the concrete Stripe strategy implementation into `infrastructure/payment-gateways/stripe/stripe-payment-gateway.adapter.ts`. The adapter implements the application port and owns Stripe SDK session creation/retrieval/expiry, webhook signature verification + normalization, and captured-payment refund calls. `StripeGatewayModule` owns the Stripe client/adapter; `PaymentModule` is the composition boundary that registers the adapter collection.
+- Normalized provider sessions/events into `CheckoutPaymentSession` and `CheckoutPaymentEvent`. Renamed the Checkout settlement service to `HandleCheckoutPaymentEventService`; Checkout no longer imports Stripe SDK event/session types. Reconciliation reads normalized session snapshots through the strategy factory. The public Stripe webhook route remains unchanged.
+- Moved generic two-decimal money-to-minor-unit conversion into `modules/payments/utils/money.util.ts`; Stripe's mapper delegates to that application utility. Provider SDK-specific mapping remains under infrastructure.
+- Removed empty/unimplemented bKash and SSLCommerz client/config/mapper/type placeholders, unused empty shared gateway utility placeholders, unused Stripe type alias and the previous misplaced Stripe strategy file. Only the implemented Stripe infrastructure adapter remains; bKash/SSLCommerz/Nagad/Rocket are not represented as operational providers.
+- Updated `docs/architecture/payment-strategy.md`, `CHECKOUT_ARCHITECTURE.md` and `PROJECT_ARCHITECTURE.md` to document the actual layer boundaries, dependency direction, adapter registration and provider availability. No Prisma schema/migration or DB state changed.
+- Verification: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; `pnpm test` PASS — 22 files / 74 tests; `git diff --check` PASS. A first test run exposed an over-escaped regex in the new money utility; corrected it and reran the full suite successfully.
+- No database migration, seed, commit or push was run. Next: add focused strategy/adapter tests and run changed-file ESLint + final diff/status review. Existing unrelated Admin/Storefront working-tree changes were preserved.
+
+### 2026-11-28 — Payment Clean Architecture final verification
+- Completed provider-neutral Checkout orchestration: session create/resume/cancel/expiry/reconciliation now resolves the strategy using the Checkout's stored provider. Checkout settlement validates that the verified event provider matches the Checkout provider and persists the normalized provider/payment method.
+- Added unit coverage for provider registry lookup/unsupported providers/duplicate registration, Stripe signature-event normalization and Checkout settlement paths. New provider adapters can now be registered through the strategy collection token without changing the factory.
+- Final verification after all refactors: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; `pnpm test` PASS — 24 test files / 79 tests; changed-file ESLint PASS; backend and monorepo `git diff --check` PASS.
+- No Prisma schema, migrations, database state, seeds, Admin or Storefront source files were changed. No commit or push was made. The existing root/backend working-tree modifications and untracked `.projectron/` workspace metadata were preserved.
