@@ -621,3 +621,61 @@ Do not reread the entire codebase by default. Use this map, then inspect only th
 - Updated `admin/src/lib/utils/error.ts` and `admin/src/features/auth/components/login-content.tsx` to recognize that code and format the deadline with the browser's local date/time settings. The ISO timestamp remains machine-readable in the API; invalid/missing deadlines fall back to a safe “try again later” message.
 - Verification: Backend `pnpm build` PASS; Backend `pnpm test` PASS (21 files / 71 tests); Admin `pnpm typecheck` PASS; Admin production `pnpm build` PASS; changed-file Admin ESLint PASS; `git diff --check` PASS in both app repositories.
 - No database changes, migrations, commits or pushes. Only the three login/error-handling files above are modified.
+
+### 2026-11-28 — Keep Admin payment gateway cards in a stable order
+- Updated `admin/src/features/settings/components/payment-gateway/payment-gateway-list.tsx` to sort cards by the canonical `providerOptions` order before rendering.
+- Enabling/disabling a gateway triggers RTK Query refetch; the list now remains in the same provider order regardless of enabled status, updatedAt or response ordering. No backend/data ordering or payment configuration behavior changed.
+- Verification: Admin `pnpm typecheck`, changed-file ESLint and `git diff --check` passed.
+- No database changes, commit or push.
+
+
+### 2026-11-28 — Sort payment gateways by display name in the API
+- Moved payment-gateway ordering responsibility to the backend. Admin gateway configuration responses now sort by `displayName ASC`, with `provider ASC` and `id ASC` tie-breakers for deterministic ordering when names match.
+- Applied the same ordering to enabled storefront payment options so both API lists have stable name-based ordering.
+- Removed the Admin-only provider-order import; the frontend continues rendering the API order without local sorting.
+- Added backend regression coverage asserting the query ordering.
+- Verification: backend `pnpm test` PASS (21 files / 72 tests); backend `pnpm build` PASS; backend and root `git diff --check` PASS. Admin working tree is clean; no frontend sorting remains.
+- No schema/migration/database changes, commits or pushes.
+
+
+### 2026-11-28 — Default checkout payment selection for variant and non-variant products
+- Root cause of `Please select a payment method to continue`: checkout initialized the payment method as CASH/MANUAL but separately initialized `hasSelectedPayment` as false. The user had to click the payment card even though a valid default payment was already configured; this was unrelated to whether cart products had variants.
+- Updated `storefront/features/checkout/hooks/use-checkout-payment-selection.ts` to derive a valid selection from the enabled storefront gateways. Cash on delivery is selected by default when available; otherwise the first gateway marked `isAvailable` is selected. If a manually selected gateway becomes unavailable, the hook falls back to the current default available gateway.
+- Updated `storefront/features/checkout/components/checkout-page.tsx` to provide the loaded gateway list to the selection hook. Backend checkout already accepts nullable `variantId`; no variant requirement was introduced or changed.
+- Verification: Storefront `pnpm typecheck`, `pnpm build`, changed-file ESLint and `git diff --check` PASS.
+- No database/schema changes, commits or pushes. Existing unrelated storefront navbar change preserved.
+
+### 2026-11-28 — Require an explicit storefront payment-gateway choice
+- Supersedes the earlier default-payment-selection behavior: checkout initially renders with no gateway selected, even when COD or another gateway is available.
+- The selection hook keeps its value null until the customer clicks a payment option. Existing submit validation requires an explicit choice; backend payment behavior and variant-selection rules are unchanged.
+- Storefront typecheck, changed-file ESLint and diff check PASS.
+- No database changes, commits or pushes.
+
+### 2026-11-28 — Allow deleting variants referenced only by carts
+- Product variant deletion no longer treats cart references as a deletion blocker. It removes matching cart items in the same transaction before deleting the variant.
+- Order-item references still block deletion to preserve order history. Active stock reservations also block deletion because they may need the variant to restore inventory; inactive reservation rows retain their product/variant snapshots while their restrictive variant reference is cleared.
+- The existing zero-stock requirement remains unchanged.
+- Verification: backend `pnpm build`, `pnpm test` (21 files / 72 tests), changed-file ESLint and diff check PASS.
+- No schema/migration/database changes, commits or pushes.
+n
+### 2026-11-28 — Show variant deletion business errors inside the Admin dialog
+- Backend variant deletion now returns the stable `VARIANT_ORDER_HISTORY_LOCKED` code and a plain-language explanation when an existing order references the variant. The existing delete safeguards and transaction behavior are unchanged.
+- Admin variant deletion now requires confirmation and keeps API failures visible as an inline destructive Alert inside that dialog instead of a disappearing error toast. For the order-history restriction, the dialog offers a direct Deactivate variant action using the existing update endpoint.
+- Successful delete/deactivation feedback remains a toast; unrelated variant-generation and other feedback behavior is unchanged.
+- Verification: Backend `pnpm build` and `pnpm test` PASS (21 files / 72 tests); Admin `pnpm typecheck` and changed-file ESLint PASS; backend/admin `git diff --check` PASS.
+- No database changes, migrations, commits or pushes.
+
+
+### 2026-11-28 — Extract variant deletion and deep-link focus behavior
+- Completed the Admin variant deletion separation: `use-product-variant-deletion.ts` owns delete/deactivate mutations, pending state and API business errors; `product-variant-delete-dialog.tsx` owns the confirmation dialog and inline order-history restriction/deactivation action. `product-variants.tsx` now coordinates these pieces rather than owning their mutation/dialog implementation.
+- Extracted the SKU deep-link scroll/highlight/query cleanup effect from `product-variants.tsx` into `use-focus-product-variant.ts`, keeping browser focus behavior isolated in a dedicated hook.
+- Preserved the backend `VARIANT_ORDER_HISTORY_LOCKED` response contract and existing safeguards: cart references are cleaned transactionally, order history and active reservations remain protected, and the Admin offers deactivation for order-linked variants.
+- Verification: Admin `pnpm typecheck` PASS; ESLint on all four changed/new variant files PASS. No database changes, migrations, commits or pushes.
+
+- Follow-up structure correction (2026-11-28): all product feature hooks now live under `admin/src/features/products/hooks/` (`use-focus-product-variant.ts`, `use-product-variant-deletion.ts`). Pure variant-combination helpers live under `admin/src/features/products/utils/product-variant-combinations.ts`. The delete dialog remains in `components/form/`. Admin typecheck, ESLint for all affected files, and `git diff --check` pass after the moves.
+
+### 2026-11-28 — Expand Admin abandoned-checkout operations overview
+- Added a permission-protected `GET /checkouts/summary` backend endpoint returning all-time counts for abandoned, expired and cancelled checkouts, recovery emails sent/pending, and aggregate abandoned checkout value. Metrics are computed from Checkout records only; unpaid attempts remain separate from Orders.
+- Added a dedicated Admin checkout summary component with responsive KPI cards and an aggregate value display. Existing search, status filters, pagination, detail snapshot and one-time recovery email action remain intact. RTK Query invalidates summary metrics after a recovery email is sent.
+- Added focused backend unit coverage for populated and empty summary responses. No schema/migration/database changes and no storefront behavior changes.
+- Verification: Backend TypeScript, Nest build, Vitest 22 files / 74 tests, changed-file ESLint; Admin typecheck, production build, changed-file ESLint; backend/admin `git diff --check` all PASS. No commit or push.
