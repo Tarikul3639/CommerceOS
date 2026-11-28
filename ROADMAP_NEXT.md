@@ -137,3 +137,11 @@ Google OAuth / Google Calendar is not an evidenced core CommerceOS requirement. 
 3. Verify gateway settings, shipping-zone/free-shipping behavior and Swagger/API contract.
 4. Run Prisma migration status/validate/generate, TS, unit + e2e tests, build, lint and diff review.
 5. Only mark Backend complete after those gates pass; then proceed to Admin abandoned-checkout management. Storefront remains last.
+
+## Latest milestone status — Checkout-first flow (2026-11-28)
+**Status: Completed locally**
+- Backend lifecycle, local DB migration/seed, DB-backed smoke scenarios, unit/build/type/lint checks are complete. See `CHECKOUT_ARCHITECTURE.md` and `PROJECT_CONTEXT.md` for exact verification and limitations.
+- Admin abandoned-checkout management is implemented at `/dashboard/checkouts` with ORDER_READ/ORDER_UPDATE permission boundaries.
+- Storefront checkout initiation, COD/Stripe hosted checkout routing, success polling and cancel/release return flow are implemented. COD and Stripe are the only supported checkout payment modes; Stripe is intentionally disabled by default in the local gateway settings.
+- The DB smoke test uses a fake Stripe adapter and fake email sender. Real Stripe sandbox/CLI verification remains a separate external gate requiring test credentials and an enabled Stripe test gateway. Do not enable real providers or initiate real-money transactions without explicit instruction.
+- Next product milestone is not another checkout rewrite: first complete a real Stripe test-mode round trip when credentials are configured, then decide the next Storefront roadmap slice with the product owner.
