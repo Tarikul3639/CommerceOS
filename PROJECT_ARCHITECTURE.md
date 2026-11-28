@@ -102,6 +102,14 @@ Routes exist for activity logs, analytics, banners, brands, carts, categories, c
 - `src/proxy.ts` only checks cookie presence. Do not treat this as API authorization.
 - The backend Orders controller now uses `UserJwtAuthGuard` + `PermissionsGuard` with per-route ORDER_CREATE/READ/UPDATE permissions. Order status changes follow PENDING → CONFIRMED → PROCESSING → SHIPPED → DELIVERED; shipped/delivered orders cannot be cancelled.
 
+## Checkout lifecycle (active redesign)
+
+- Canonical lifecycle and implementation handoff: `CHECKOUT_ARCHITECTURE.md` at the repository root.
+- Backend feature module: `backend/src/modules/checkouts`; Stripe session/signature/refund integration remains in `backend/src/infrastructure/payment-gateways/stripe`.
+- Online checkout attempts do not create Orders or Payment rows. Only the verified, idempotent Stripe settlement transaction creates an Order, OrderItems and PAID Payment. COD creates the Order immediately and marks Checkout completed.
+- Inventory holds continue to use the existing StockReservation services: stock is decremented when a reservation is created, restored on release, and not decremented again on consume.
+- Implementation order is Backend completion → Admin abandoned-checkout management → Storefront checkout UX.
+
 ## 4. Storefront
 
 ### Intended route map
@@ -181,3 +189,11 @@ Use `PROJECT_CONTEXT.md` as the fast handoff and this file for orientation. When
 - Admin feature lives at src/features/wishlists/ and route /dashboard/wishlists; it is a read-only searchable/paginated customer wishlist report.
 - Migrations 20261120220000_add_wishlists (enum + tables/relations) and 20261120220100_grant_wishlist_permission (ADMIN grant) must be applied before the API is used. They have not been applied as of this note.
 - Customer endpoints return product availability separately so existing saved products can still be displayed/removed if a product is unpublished or soft-deleted.
+
+## Checkout-first lifecycle (verified implementation baseline — 2026-11-28)
+- Canonical detailed design, invariants, schema inventory, lifecycle flows, migration rules and session-resume checklist: CHECKOUT_ARCHITECTURE.md at the monorepo root. Treat it as authoritative for checkout work.
+- Backend implementation is in backend/src/modules/checkouts; Stripe-specific session/signature code remains under backend/src/infrastructure/payment-gateways/stripe; stock reservation logic remains centralized in backend/src/modules/stock-reservations.
+- Online checkout creates a Checkout only; verified paid webhook settlement creates Order/OrderItems/PAID Payment atomically. COD creates Order immediately with PENDING order status and COMPLETED Checkout. Abandoned online attempts are not Orders.
+- Backend implementation has code-level verification recorded in the canonical handoff (Prisma validate/generate, TypeScript, build, 21 test files / 69 tests, changed-file ESLint and diff check passed). DB-backed verification is still pending; do not mark Backend complete based on unit/build checks alone.
+- Migration history blocker found 2026-11-28: read-only prisma migrate status reports local migration 20261128100000_add_checkout_lifecycle pending and database migration 20261122120000_simplify_banner_content missing locally. Last common migration: 20261127200000_link_orders_stock_reservations. Reconcile before any migration apply. Never invent/guess missing historical migration SQL.
+- Preserve existing working tree and untracked canonical handoff. No migration apply, database write, commit or push was performed during this audit.

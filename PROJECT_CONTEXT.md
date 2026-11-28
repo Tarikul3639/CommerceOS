@@ -44,13 +44,12 @@ Do not reread the entire codebase by default. Use this map, then inspect only th
 - Git status after checks was clean in backend, admin and storefront.
 - No source-code changes were made during the audit; only project documentation/context files are maintained at the monorepo root.
 
-## Current Storefront milestone
-- The user has explicitly directed that Storefront work should begin. The former Admin-first sequencing constraint is superseded by this newer instruction.
-- Before Storefront implementation, read `storefront/PROJECT_REQUIREMENTS.md`. It is the persistent source of truth for the approved stack and requirements: Next.js App Router, Native Fetch for server-side API access, TanStack Query for client-side server state, Zustand for client-only UI state, SEO, social sharing, advertising/analytics, multi-store isolation, themes and implementation sequence.
-- Storefront must not use Redux Toolkit/RTK Query unless the user explicitly changes the decision. Do not duplicate backend-owned cart/wishlist/customer/order data in Zustand.
-- Preserve the existing root-level Storefront structure (`app/`, `components/`, `hooks/`, `lib/`) unless inspection justifies a change. Read the Storefront-specific `AGENTS.md` and installed Next.js 16.4 documentation before implementing Next.js APIs.
-- The Admin code/static permission audit is complete; authenticated role-by-role Settings E2E remains unverified against a migrated test database. This is a recorded verification gap, not a reason to disregard the user's explicit Storefront priority.
-- Work one Storefront vertical slice at a time, verify it, report changed files and exact checks, and preserve unrelated changes.
+## Active milestone — Checkout lifecycle redesign (2026-11-28)
+- The latest explicit user instruction supersedes previous milestone ordering: complete **Backend first**, then Admin, then Storefront. Do not start Admin/Storefront until Backend is complete and verified.
+- The canonical, detailed architecture and session handoff is `CHECKOUT_ARCHITECTURE.md` at the monorepo root. This is the project memory location to preserve and reread in every new session. It defines the source-of-truth lifecycle, model semantics, transactional flows, stock/coupon invariants, migration rules, tests and implementation order.
+- Core decision: online attempts create Checkout only; successful verified payment webhook creates the real Order/OrderItems/PAID Payment. Abandoned/expired online attempts never create Orders. COD creates the real Order immediately with PENDING order status and a COMPLETED Checkout.
+- Preserve current feature-first NestJS structure, clean code, and concise explanatory comments for non-obvious business rules. Backend must be completed first, then Admin abandoned-checkout management, then Storefront checkout UX.
+- Existing Storefront requirements remain in `storefront/PROJECT_REQUIREMENTS.md`; consult them only when the Storefront phase begins.
 - Never commit or push unless the user explicitly instructs it.
 
 ## Working agreement
@@ -550,3 +549,58 @@ Do not reread the entire codebase by default. Use this map, then inspect only th
 ### 2026-11-25 — Products filter drawer uses available height
 - Updated `storefront/features/product/components/product-listing/product-filters-sheet.tsx` so the category/brand ScrollArea sits in a `flex min-h-0 flex-1 flex-col` wrapper and expands to all remaining vertical space. Removed the fixed `max-h-60` limits and nested list scrolling; the shared ScrollArea now handles overflow. Availability/price remain in the fixed bottom area and the action footer remains fixed.
 - Verification: targeted ESLint PASS; Storefront `pnpm typecheck` PASS; Prettier PASS; `git diff --check` PASS. No commit or push.
+
+### 2026-11-28 — Checkout architecture handoff saved
+- Created the canonical `CHECKOUT_ARCHITECTURE.md` at the monorepo root. It records the approved Shopify-style Checkout-before-Order lifecycle, existing stock-reservation behavior (inventory decrements at reservation creation), coupon reservation counters, webhook idempotency, COD/online flows, expiry/reconciliation, migration safety, API boundaries, quality rules and Backend → Admin → Storefront implementation sequence.
+- Updated this project context to point every future session to that file and superseded the prior Storefront-first milestone with the user's latest Backend-first instruction.
+- Audited the existing order-first online payment path, Stripe webhook/service, stock reservation/release services, Prisma model changes and current working-tree state. Existing Checkout schema changes are present; the current online code still uses the old Order-first flow and has not yet been refactored.
+- No application code, migrations, database records, seeds, commits or pushes were changed in this handoff step. Existing root and backend working-tree modifications were preserved.
+- This entry is historical; implementation has since started. See the latest 2026-11-28 Backend progress entry below for verified state and remaining work.
+
+### 2026-11-28 — Checkout Backend implementation started
+- Implemented `backend/src/modules/checkouts`: customer create/get/cancel endpoints, Checkout snapshots, server-side shipping/coupon totals, COD order creation, Stripe hosted Checkout sessions, signed webhook handling, WebhookEvent idempotency, late-payment stock re-acquisition/refund, expiry and reconciliation processors, Admin abandoned-checkout list/detail/recovery-email APIs.
+- Preserved the verified inventory invariant: StockReservation creation decrements stock; consume does not decrement again; release restores exactly once. Checkout-linked reservations are excluded from the legacy reservation expiry processor so Checkout expiry owns the lifecycle.
+- Removed the old customer order-first storefront POST and the old customer POST /payments + order-based Stripe session/webhook implementation. The Payment Prisma model is unchanged. Online Orders and PAID Payments are now created only in the verified Checkout settlement transaction; COD creates a PENDING Order and Payment immediately with a COMPLETED Checkout.
+- Added immutable OrderItem.productName and proportional coupon discountAllocated snapshots; order responses now expose shippingFee, promoDiscount and line-item snapshots. Coupon DiscountUsage rows move RESERVED → CONSUMED, with atomic Discount.usedCount accounting and release on abandoned Checkout.
+- Added migration SQL at `backend/prisma/migrations/20261128100000_add_checkout_lifecycle/migration.sql`. It backfills historical OrderItem.productName, marks old DiscountUsage rows CONSUMED and initializes usedCount. **Migration has NOT been applied to any database.**
+- Verification: Prisma validate PASS; Prisma generate PASS; TypeScript `tsc --noEmit` PASS; Nest build PASS; backend Vitest 21 files / 69 tests PASS; changed-file ESLint PASS; backend `git diff --check` PASS.
+- Important pricing detail: existing StockReservationItem.unitPrice already snapshots the effective product price, so Checkout currently records `promoDiscount = 0` rather than double-applying a product promotion. Coupon discount is separately snapshotted and allocated to OrderItems. A separate original-price snapshot would be needed to report product-promotion savings as a separate total without changing existing reservation semantics.
+- Remaining Backend gate: review migration SQL against the actual DB migration history; obtain explicit approval before applying it; run DB-backed COD/Stripe/webhook/expiry/late-refund/coupon/recovery-email smoke tests; verify seed/bootstrap and API docs. No Admin UI or Storefront changes have started. No commit or push.
+
+
+### 2026-11-28 — Checkout architecture handoff revalidated
+- Re-read AGENTS.md, PROJECT_CONTEXT.md, PROJECT_ARCHITECTURE.md, ROADMAP_NEXT.md and the authoritative CHECKOUT_ARCHITECTURE.md before resuming.
+- Canonical architecture memory: /home/tarikul3639/Desktop/CommerceOS/CHECKOUT_ARCHITECTURE.md (monorepo root). Keep it as the detailed handoff; reread it at the start of every session and update it after meaningful work. It is currently untracked in the monorepo root, so preserve it and do not clean/reset it.
+- Strict phase order: Backend completion and verification first, then Admin abandoned-checkout management, then Storefront checkout UX. No Admin/Storefront work started.
+- Backend already contains the checkout-first implementation described in CHECKOUT_ARCHITECTURE.md; it is not yet safe to call Backend complete because DB migration reconciliation and DB-backed smoke tests remain.
+- Read-only pnpm exec prisma migrate status: last common migration is 20261127200000_link_orders_stock_reservations; local migration 20261128100000_add_checkout_lifecycle is pending; database also contains migration 20261122120000_simplify_banner_content missing from local prisma/migrations. Do not apply any migration until this history discrepancy is reconciled and migration SQL reviewed. No DB writes were performed.
+- Preserve existing changes: .vscode/settings.json, root architecture/context/roadmap docs, untracked CHECKOUT_ARCHITECTURE.md and modified backend worktree. Do not reset, clean, commit or push.
+- Next Backend task: reconcile the missing historical migration without inventing its SQL, review checkout migration FK/delete/backfill semantics against schema and historical data, then request explicit approval before applying migrations. After approval, run DB-backed COD/Stripe/idempotency/expiry/late-payment/coupon/recovery smoke tests. Keep Admin and Storefront blocked until Backend completion.
+
+
+### 2026-11-28 — Preserve checkout history on customer deletion
+- Found a lifecycle integrity gap: customer deletion only soft-deleted accounts with Orders. A customer with abandoned Checkout records but no Order could be hard-deleted, cascading away Checkout history and conflicting with the checkout-first audit trail.
+- Updated backend/src/modules/customers/services/delete-customer.service.ts to include Checkout count in its relation count and soft-delete/revoke sessions whenever either Orders or Checkouts exist. Activity audit metadata now records both counts.
+- Changed Checkout.customer relation and the not-yet-applied checkout migration FK from ON DELETE CASCADE to ON DELETE RESTRICT, so historical checkouts cannot be cascade-deleted by hard customer deletion.
+- Verification: Prisma validate PASS; Prisma generate PASS; TypeScript noEmit PASS; backend build PASS; Vitest 21 files / 69 tests PASS; changed-file ESLint PASS.
+- No DB migration applied, no seed/write, no commit/push. The separate migration-history discrepancy remains a hard blocker: DB has 20261122120000_simplify_banner_content but local migration files do not. Next: reconcile that historical migration, review full migration SQL/data backfills, then request explicit approval before any DB migration apply.
+
+
+### 2026-11-28 — Development DB migration reset/deploy completed (explicit user approval)
+- User explicitly approved applying/deploying migrations and confirmed this is development data where loss is acceptable.
+- The earlier Prisma history mismatch was caused by a DB-only migration `20261122120000_simplify_banner_content` absent from the local migration chain. Because the target is the disposable local development DB (`commerceos` on `localhost:5432`) and the user approved data loss, reset the dev schema from the authoritative local migration chain instead of fabricating historical SQL.
+- `pnpm exec prisma migrate reset --force`: PASS. This dropped/recreated the local development schema and applied all 49 local migrations, including `20261128100000_add_checkout_lifecycle`. The checkout migration now uses Checkout.customer `ON DELETE RESTRICT` in line with the schema and customer hard-delete policy.
+- `pnpm exec prisma migrate deploy`: PASS; no pending migrations.
+- `pnpm exec prisma migrate status`: PASS; database schema is up to date.
+- `pnpm exec prisma db seed`: PASS. The current seed entrypoint populated development staff/customer/settings and existing Admin test fixtures (order-return/email/cart/wishlist). It does not currently seed catalog products/categories/brands because those calls are commented out in prisma/seed/index.ts. Payment gateway option defaults are included in migration `20261127150000_seed_payment_gateway_options`; shipping settings are covered by seedSettings.
+- Important: this was a destructive reset of local dev data, explicitly approved by the user. No production or remote deployment was performed; only local development DB migration deployment. No app hosting target/deployment pipeline was specified.
+- Backend remains in Milestone A until DB-backed checkout smoke tests are run: COD, Stripe success, duplicate webhook, async failure, expiry, late-payment re-reservation/refund, coupon usage cap, recovery email, plus verification of gateway/shipping settings and API documentation. Next action is to build/run those DB-backed smoke checks against the freshly migrated and seeded local DB. Admin UI and Storefront remain blocked until Backend completion.
+
+
+### 2026-11-28 — Checkout DB configuration audit and seed repair
+- Re-ran backend baseline: Vitest 21 files / 69 tests PASS; Prisma validate PASS; TypeScript noEmit PASS; Nest build PASS; local migration status reports all 49 migrations applied.
+- Added `prisma/seed/shipping.seed.ts` and wired it into the seed runner. It idempotently creates default shipping settings (BDT free-shipping threshold) and Dhaka/Chattogram/Gazipur/Narayanganj delivery zones, plus a default Dhaka address for the existing Rahim development customer when absent.
+- A DB-backed read-only audit exposed an important fresh-reset gap: the DB currently has 20 customers and one return-fixture product, but zero customer addresses, zero shipping zones and no ShippingSettings row. Payment gateway option records exist (MANUAL enabled; Stripe/SSLCommerz/bKash/Nagad/Rocket disabled). This means checkout cannot yet be smoke-tested end-to-end against the freshly reset DB until the new seed is run.
+- Added `scripts/checkout-db-audit.ts` to report checkout prerequisites/configuration without printing credentials or connection strings.
+- Formatting, TypeScript, unit tests, Prisma validation and build all pass after the seed change.
+- Important: the seed repair has not yet been applied to the local DB; no new DB write was run in this pass. Backend remains incomplete pending explicit seed execution, real DB-backed checkout scenarios, payment gateway/shipping verification, API contract review and final audit. Admin and Storefront remain blocked.

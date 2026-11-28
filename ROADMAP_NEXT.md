@@ -1,23 +1,35 @@
 # CommerceOS — Development Roadmap
 
-Updated: 2026-11-20. Product-owner priority: begin Storefront implementation; the Admin code/static permission audit is complete, with authenticated role-by-role Settings E2E still unverified.
+Updated: 2026-11-28. The latest product-owner instruction supersedes prior sequencing: finish Checkout Backend first, then Admin abandoned-checkout management, then Storefront checkout integration.
 
-## Milestone A — Complete the Admin Panel (current)
+## Milestone A — Checkout Backend (current)
+
+Canonical design and session-resume source: `CHECKOUT_ARCHITECTURE.md` at the monorepo root. Read it before making changes or resuming in a new session.
+
+- Implement the Shopify-style lifecycle: online attempts create Checkout only; a verified successful Stripe event creates the real Order, OrderItems and PAID Payment atomically. COD creates the Order immediately with PENDING order/payment status and a COMPLETED Checkout.
+- Current implementation includes the Checkout Prisma models and migration file; customer Checkout APIs; Stripe hosted-session creation; signed webhook verification and event idempotency; stock/coupon reservation and release; late-payment re-reservation/refund; expiry and reconciliation processors; Admin abandoned-checkout read/recovery-email APIs; order response snapshot fields and coupon allocation.
+- Backend code checks currently pass: Prisma validate/generate, TypeScript typecheck, Nest build, Vitest 21 files / 69 tests, changed-file ESLint and backend `git diff --check`.
+- **Still pending before Backend is declared complete:** review the new SQL migration against the actual migration history; obtain explicit approval before applying it to the development database; run DB-backed smoke tests for COD, Stripe success/duplicate/failure/expiry, late-payment refund, coupon usage cap and recovery email; verify seed/bootstrap state and API documentation; then update this section with the exact results.
+- Do not begin Admin UI or Storefront implementation until these Backend completion checks are done. Preserve existing feature-first structure and concise comments for transaction, stock and idempotency rules.
+
+## Milestone B — Admin abandoned-checkout management (after Backend)
+
+The existing Admin feature inventory below is a historical baseline. Once Backend passes its migration/DB smoke-test gate, implement the new Abandoned Checkouts list/detail/recovery-email UI, navigation/permission wiring, and verify existing Order/Payment views against the updated response fields. Do not repeat completed Admin work or start this milestone early.
 
 Work one module at a time. After implementation, run relevant checks and preserve user changes. For the Full Admin consistency/security audit, the product owner explicitly requested continuous sequential progress across audit areas without pausing between them; other modules still follow the normal user-verification gate. Never commit or push unless explicitly requested.
 
 ### Module status and remaining order
 
 1. **Orders** — Implemented; backend staff authentication/permissions, status progression and cancellation constraints are in place.
-2. **Payments** — Admin transaction list/search/filters/details implemented. Provider session creation, callback/webhook verification and refund settlement remain deferred.
+2. **Payments** — Admin transaction list/search/filters/details implemented. Stripe hosted-session creation, webhook verification, idempotent settlement and late-payment refund are now owned by the Checkout Backend; Admin remains focused on payment reporting/status operations.
 3. **Order Returns** — Agreed lifecycle implemented: PENDING → APPROVED/REJECTED; APPROVED → COMPLETED. Approval validates cumulative quantities; completion restores tracked variant stock transactionally. Refund execution remains deferred.
 4. **Notifications** — Admin inbox list/detail, type/read filters, unread count, mark-one/all-read and delete are implemented. Backend notification records are user-scoped and routes are staff-authenticated. No mark-unread endpoint exists.
 5. **Emails** — Implemented: searchable/paginated delivery logs, details, status filters and centralized PENDING/SENT/FAILED send-attempt logging. Retry is intentionally unavailable because safe replay payloads are not retained.
 6. **Employees** — Implemented using the existing staff user domain, restricted MANAGER/EMPLOYEE creation and staff-protected user-management routes.
 7. **Carts** — Implemented and user-verified: read-only Admin active-cart overview; customer cart APIs use customer JWT identity; Admin overview uses staff JWT + CART_READ.
-8. **Discounts** — Implemented and user-verified: percentage/fixed coupon CRUD, search/status filter, create/edit/delete, validation and staff permission checks. Coupon redemption/checkout application and usage-limit enforcement are deferred.
+8. **Discounts** — Implemented and user-verified: percentage/fixed coupon CRUD, search/status filter, create/edit/delete, validation and staff permission checks. Coupon reservation, usage-limit enforcement and consumption are now implemented in the Checkout Backend.
 9. **Settings** — Implemented; user verification is pending. Verify in this order:
-   1. **Shipping Settings** — District/city zones, flat rates, active/inactive state, optional global free-shipping threshold; Admin CRUD and protected backend API. Checkout/order-total integration is deferred.
+   1. **Shipping Settings** — District/city zones, flat rates, active/inactive state, optional global free-shipping threshold; Admin CRUD and protected backend API. Checkout Backend now calculates shipping from these zones and the free-shipping threshold; DB-backed smoke verification remains pending.
    2. **Notification Preferences** — Store-wide in-app/email category toggles persisted through Settings API and Admin UI. Notification creation and operational email sending consult the relevant preferences. Event producer call sites are not comprehensively wired, so do not claim complete event delivery integration.
    3. **Security Settings** — Persisted security policy and Admin form. Defaults: access token 15 minutes, standard refresh session 7 days, remember-me session 30 days, minimum password length 12, maximum failed login attempts 5, lockout 15 minutes. Enforced in staff token/session and login/password flows. Admin save action appears only when the form is dirty.
    4. **Full Settings verification** — Verify General, Payment Gateway, Shipping, Notification Preferences and Security end-to-end, including permissions, validation, loading/error states, responsive UI, runtime enforcement and migrations.
@@ -34,7 +46,7 @@ Work one module at a time. After implementation, run relevant checks and preserv
 - Update `PROJECT_CONTEXT.md`, `PROJECT_ARCHITECTURE.md` and this roadmap after material implementation changes.
 - Report actual checks and limitations; leave changes uncommitted unless asked.
 
-## Milestone B — Storefront (current)
+## Milestone C — Storefront checkout integration (after Admin)
 
 The user has explicitly directed that Storefront work begin. Read `storefront/PROJECT_REQUIREMENTS.md` before implementation; it is the persistent source of truth for architecture and acceptance requirements.
 
@@ -56,7 +68,7 @@ Implementation sequence:
 
 Work one vertical slice at a time. Do not install all planned packages upfront; add dependencies when implementing the relevant foundation/feature. Preserve existing user changes and do not commit/push unless asked.
 
-## Milestone C — Platform hardening and release readiness
+## Milestone D — Platform hardening and release readiness
 
 - Complete bKash/SSLCommerz sessions, callback/webhook signature verification, idempotency and refund flows.
 - Add domain/integration tests for auth, permissions, cart, orders, stock, payments, returns, notifications and mail.
@@ -107,3 +119,21 @@ Google OAuth / Google Calendar is not an evidenced core CommerceOS requirement. 
 - Recorded `storefront/PROJECT_REQUIREMENTS.md` as the Storefront source of truth. Confirmed Native Fetch + Next.js Server Components for server-side/SEO data, TanStack Query for client server-state, and Zustand for client-only UI state; no Redux Toolkit/RTK Query unless the user changes the decision.
 - Added SEO, social sharing, per-store marketing tracking, Meta Pixel/CAPI, GA4/GTM, Google Ads, consent, event deduplication, theme, security and implementation sequence requirements.
 - No application source changes, dependency installs, builds, tests, migrations, commits or pushes.
+
+### 2026-11-28 — Development DB migration reset/deploy completed (explicit user approval)
+- User explicitly approved applying/deploying migrations and confirmed this is development data where loss is acceptable.
+- The earlier Prisma history mismatch was caused by a DB-only migration `20261122120000_simplify_banner_content` absent from the local migration chain. Because the target is the disposable local development DB (`commerceos` on `localhost:5432`) and the user approved data loss, reset the dev schema from the authoritative local migration chain instead of fabricating historical SQL.
+- `pnpm exec prisma migrate reset --force`: PASS. This dropped/recreated the local development schema and applied all 49 local migrations, including `20261128100000_add_checkout_lifecycle`. The checkout migration now uses Checkout.customer `ON DELETE RESTRICT` in line with the schema and customer hard-delete policy.
+- `pnpm exec prisma migrate deploy`: PASS; no pending migrations.
+- `pnpm exec prisma migrate status`: PASS; database schema is up to date.
+- `pnpm exec prisma db seed`: PASS. The current seed entrypoint populated development staff/customer/settings and existing Admin test fixtures (order-return/email/cart/wishlist). It does not currently seed catalog products/categories/brands because those calls are commented out in prisma/seed/index.ts. Payment gateway option defaults are included in migration `20261127150000_seed_payment_gateway_options`; shipping settings are covered by seedSettings.
+- Important: this was a destructive reset of local dev data, explicitly approved by the user. No production or remote deployment was performed; only local development DB migration deployment. No app hosting target/deployment pipeline was specified.
+- Backend remains in Milestone A until DB-backed checkout smoke tests are run: COD, Stripe success, duplicate webhook, async failure, expiry, late-payment re-reservation/refund, coupon usage cap, recovery email, plus verification of gateway/shipping settings and API documentation. Next action is to build/run those DB-backed smoke checks against the freshly migrated and seeded local DB. Admin UI and Storefront remain blocked until Backend completion.
+
+
+## Current next actions — Backend checkout completion (2026-11-28)
+1. Run the new idempotent shipping/address seed against the local development database, then re-run `scripts/checkout-db-audit.ts` to verify checkout prerequisites.
+2. Build DB-backed integration coverage for COD, Stripe paid webhook + duplicate delivery, async failure, expiry, late payment inventory/coupon re-acquisition/refund, coupon usage cap and recovery email. Use Stripe test/mocked provider behavior; do not expose credentials.
+3. Verify gateway settings, shipping-zone/free-shipping behavior and Swagger/API contract.
+4. Run Prisma migration status/validate/generate, TS, unit + e2e tests, build, lint and diff review.
+5. Only mark Backend complete after those gates pass; then proceed to Admin abandoned-checkout management. Storefront remains last.
