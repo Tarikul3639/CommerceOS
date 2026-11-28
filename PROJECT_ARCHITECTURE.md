@@ -201,3 +201,13 @@ Use `PROJECT_CONTEXT.md` as the fast handoff and this file for orientation. When
 - Admin checkout operations UI and Storefront Checkout-first checkout/success/cancel flows are implemented; both app typechecks, production builds, changed-file ESLint and diff checks pass.
 - A live Stripe sandbox round trip remains unverified because Stripe is disabled in the local gateway configuration and no real test-mode provider action was performed. The existing backend e2e suite is only one generic root-route test, not checkout e2e coverage.
 - Current implementation order has been fulfilled: Backend → Admin → Storefront. Use CHECKOUT_ARCHITECTURE.md for the complete design and PROJECT_CONTEXT.md for the task log.
+
+
+## Backend module structure convention (2026-11-28)
+- CommerceOS Backend uses feature-first NestJS modules; do not introduce a mandatory `presentation/` or four-layer folder set in every feature.
+- Standard feature layout is `src/modules/<feature>/{controllers,services,dto/{requests,responses},interfaces,utils,strategies,processors}` as needed, with the Nest module file at the feature root. Create folders only when they contain real code.
+- HTTP controllers belong to their owning feature's `controllers/`. Checkout webhook HTTP handling remains in `modules/checkouts/controllers/`; provider signature verification and provider-event mapping stay in `infrastructure/payment-gateways/<provider>/`.
+- Reusable cross-feature framework concerns belong in `common/`; do not create a generic `common/controllers/` or generic webhook controller unless a genuinely shared controller abstraction exists. Provider-specific routes must remain feature-owned.
+- Payment strategy contracts/factory/tokens belong in `modules/payments/strategies/`; concrete Stripe integration belongs in `infrastructure/payment-gateways/stripe/`.
+- During structure migration, move and update imports rather than deleting working feature implementations. Preserve routes, DTOs, authorization decorators, service behavior and API contracts.
+- Structural cleanup on 2026-11-28 moved the two remaining feature-root HTTP controllers into `modules/purchases/controllers/` and `modules/purchase-return/controllers/`; module imports and relative imports were updated. No endpoint behavior or route paths were changed.

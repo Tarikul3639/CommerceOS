@@ -707,3 +707,27 @@ n
 - Added unit coverage for provider registry lookup/unsupported providers/duplicate registration, Stripe signature-event normalization and Checkout settlement paths. New provider adapters can now be registered through the strategy collection token without changing the factory.
 - Final verification after all refactors: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; `pnpm test` PASS — 24 test files / 79 tests; changed-file ESLint PASS; backend and monorepo `git diff --check` PASS.
 - No Prisma schema, migrations, database state, seeds, Admin or Storefront source files were changed. No commit or push was made. The existing root/backend working-tree modifications and untracked `.projectron/` workspace metadata were preserved.
+
+### 2026-11-28 — Backend module tree alignment
+- Confirmed the approved Backend convention: feature-first NestJS modules with `controllers/`, `services/`, `dto/requests`, `dto/responses`, and optional `interfaces/`, `utils/`, `strategies/`, `processors/`; no mandatory `presentation/` layer and no empty placeholder folders.
+- Moved `modules/purchases/purchase.controller.ts` to `modules/purchases/controllers/purchase.controller.ts` and `modules/purchase-return/purchase-return.controller.ts` to `modules/purchase-return/controllers/purchase-return.controller.ts`; updated module registrations and all relative imports. Route paths and controller behavior are unchanged.
+- Kept checkout webhook controller inside `modules/checkouts/controllers/`; Stripe-specific verification/mapping stays in the Stripe infrastructure adapter. Kept payment Strategy contracts/factory under `modules/payments/strategies/`.
+- `common/` remains for reusable cross-feature framework concerns; no generic common controller/webhook controller was invented because there is no genuinely shared controller implementation.
+- Verification after moves: backend TypeScript check PASS; Nest build PASS; Vitest PASS (24 files / 79 tests); changed-file ESLint PASS; backend `git diff --check` PASS.
+- Preserved the pre-existing payment/checkout working-tree changes. No database migration, seed, commit or push was run.
+
+
+### 2026-11-29 — Stripe hosted Checkout product images and email prefill
+- Fixed the Stripe Checkout Session payload path: Checkout now loads the authenticated customer's email and each reserved product's first image (ordered by `sortOrder`) and passes them through the provider-neutral `CreateStorefrontCheckoutSessionInput` contract.
+- The Stripe infrastructure adapter maps `customerEmail` to Stripe `customer_email` and includes `imageUrl` in `line_items[].price_data.product_data.images`. No client-supplied email/image or price data is trusted; the values come from the persisted Customer/Product relations and reservation snapshot.
+- Added Checkout service and Stripe adapter regression coverage for both values. No schema/migration, Admin, Storefront, database, seed, commit or push changes.
+- Verification: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; `pnpm test` PASS (24 files / 80 tests); changed-file ESLint PASS; `git diff --check` PASS.
+- External Stripe sandbox checkout was not re-run; real hosted-page rendering still needs verification with the app's active Stripe test configuration.
+
+
+### 2026-11-29 — Checkout discount reservation: replace raw SQL with Prisma
+- Replaced the hardcoded PostgreSQL UPDATE discounts query in CheckoutService.reserveDiscount() with Prisma discount.updateMany().
+- The update remains atomic and concurrency-safe: it filters by discount ID and active status, permits unlimited usage or compares usedCount against the database usageLimit column through Prisma's field reference, then increments usedCount atomically. This removes hardcoded table/column names and the raw SQL dependency without weakening the usage cap.
+- Removed the now-unused $queryRaw fixture from the Checkout service unit test.
+- Verification: backend pnpm exec tsc --noEmit PASS; changed-file ESLint PASS; focused Checkout service tests PASS (3 tests); git diff --check PASS.
+- No schema/migration/database changes, commit or push.
