@@ -18,9 +18,11 @@ Root-level documentation records cross-application architecture and workflow dec
 
 ## Payments and checkout
 - Provider-neutral payment contracts and strategy/factory abstractions are under `backend/src/modules/payments/strategies/`.
+- Provider-neutral gateway balance contract is under `backend/src/modules/payments/contracts/gateway-balance-provider.interface.ts`; balance synchronization and read use cases are under `backend/src/modules/payments/services/`.
 - Payments module composition is in `backend/src/modules/payments/payments.module.ts`.
 - Payment API controllers are under `backend/src/modules/payments/controllers/`.
 - Stripe-specific gateway adapter is under `backend/src/infrastructure/payment-gateways/stripe/stripe-payment-gateway.adapter.ts`.
+- Stripe balance adapter is under `backend/src/infrastructure/payment-gateways/stripe/stripe-balance.adapter.ts`.
 - Stripe gateway module and PaymentModule provide infrastructure/application composition.
 - Checkout-specific payment event handling and settlement remain in the Checkouts module because settlement can trigger checkout-specific validation and order creation.
 - The checkout webhook is therefore an inbound checkout delivery concern, not a generic payment-provider business use case; its controller is `backend/src/modules/checkouts/controllers/checkout-webhook.controller.ts`.
@@ -35,25 +37,24 @@ Root-level documentation records cross-application architecture and workflow dec
 - `PaymentModule` imports `OrderModule` to reuse the cancellation use case; provider SDK details remain in infrastructure.
 - Unimplemented bKash/SSLCommerz placeholders were removed; do not represent them as operational integrations.
 - Keep distinct payment read/query/status/refund use cases as cohesive services; do not collapse unrelated use cases merely to force a two-file service layout.
+- Gateway balance reporting is separate from customer payment transactions. Stripe balance data is fetched through the Stripe infrastructure adapter; other providers remain unsupported until a real balance adapter is implemented.
+- Balance snapshots are stored in `PaymentGatewayBalanceSnapshot`. Balance GET endpoints read stored snapshots only; the Admin Refresh action calls `POST /payments/gateways/:gatewayId/balance/refresh` to fetch provider data and append history. The 15-minute Cron decorator is commented out, so there is no scheduled synchronization. Migration `20261129140000_add_payment_gateway_balance_snapshots` has been applied to the local `commerceos` PostgreSQL database.
 
 ## Orders and cancellation
 - `Order.cancellationReason` is the canonical current cancellation reason and is nullable until a cancellation is requested or completed. It is populated when an Admin starts a refund-and-cancel flow, then remains the customer-facing reason after cancellation.
 - `Order.cancelAfterRefund` is the durable intent flag for the refund-and-cancel workflow. It is set in the same transaction as the pending refund reservation and cleared when automatic cancellation completes.
 - The cancellation use case requires a non-empty reason, writes it to the Order record in the same transaction as the status change, restores inventory exactly once, and records the action in ActivityLog.
 - Refund-triggered cancellation is completed atomically with refund settlement only after all captured payment transactions have fully settled refunds.
-- Admin order response mapping and customer-owned order queries expose the field as `cancellationReason`; customer queries remain scoped by `customerId`.
-- Admin cancellation dialog offers selectable common reasons plus a required free-text field (500-character maximum). The refund dialog also requires the cancellation reason; Admin Order Details and Storefront order list/details display the saved reason for cancelled orders.
-- Migration `20261129100000_add_order_cancellation_reason` adds the nullable text column and backfills historical reasons from cancellation ActivityLog records.
-- Migration `20261129110000_add_refund_cancellation_intent` adds the durable `cancelAfterRefund` flag. Both migrations have been created but must not be applied until explicitly approved.
+- The migration adding order cancellation reason is `20261129100000_add_order_cancellation_reason`; the refund intent migration is `20261129110000_add_refund_cancellation_intent`. Both have been created but must not be applied until explicitly approved.
 
 ## Checkout lifecycle capabilities
 The documented checkout design includes checkout lifecycle management, hosted payment sessions, webhook signature verification and idempotency, inventory/coupon reservation and release, expiry/reconciliation, late-payment handling, abandoned-checkout recovery, and conversion to an order with snapshots. Verify current code and migrations before assuming every edge case is complete.
 
 ## Important paths
 - `backend/src/modules/payments/strategies/`
+- `backend/src/modules/payments/contracts/`
 - `backend/src/modules/payments/payments.module.ts`
 - `backend/src/infrastructure/payment-gateways/stripe/`
-- `backend/src/modules/payments/utils/`
 - `backend/src/modules/checkouts/controllers/checkout.controller.ts`
 - `backend/src/modules/checkouts/controllers/checkout-webhook.controller.ts`
 - `backend/src/modules/checkouts/services/`
@@ -61,9 +62,11 @@ The documented checkout design includes checkout lifecycle management, hosted pa
 - `backend/prisma/models/order.prisma`
 - `backend/prisma/migrations/20261129100000_add_order_cancellation_reason/`
 - `backend/prisma/migrations/20261129110000_add_refund_cancellation_intent/`
+- `backend/prisma/migrations/20261129140000_add_payment_gateway_balance_snapshots/`
 - `admin/` (Next.js dashboard)
 - `storefront/` (Next.js customer-facing application)
 - `docs/architecture/payment-strategy.md`
+- `docs/architecture/payment-gateway-balances.md`
 - `CHECKOUT_ARCHITECTURE.md`
 - `PROJECT_ARCHITECTURE.md`
 

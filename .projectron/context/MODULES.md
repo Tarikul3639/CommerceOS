@@ -9,7 +9,7 @@
 
 ## Backend capability areas observed in project documentation
 - Checkouts — checkout lifecycle, payment-event settlement, order conversion, abandoned-checkout recovery, expiry and reconciliation.
-- Payments — provider-neutral payment contracts/strategies and payment abstractions.
+- Payments — provider-neutral payment contracts/strategies, payment/refund operations, and provider-neutral gateway balance reporting with infrastructure adapters and persisted balance snapshots.
 - Payment gateway infrastructure — provider-specific adapters, currently documented Stripe adapter.
 - Orders — order creation and order lifecycle integration with checkout.
 - Inventory/stock — reservation and release behavior during checkout/payment.

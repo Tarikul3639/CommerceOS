@@ -41,3 +41,10 @@ Record decisions with date, context, decision, alternatives, and consequences. E
 - Context: Storefront Add to Cart success behavior.
 - Decision: Do not show a success toast for Add to Cart unless the user explicitly changes this preference.
 - Consequence: Preserve the requested no-toast behavior during related UI changes.
+
+### 2026-11-29 — Provider-neutral payment gateway balance reporting
+- Context: Admin needs to inspect merchant account balances across multiple payment gateways without duplicating the existing customer payment transaction page or coupling Admin to provider SDKs.
+- Decision: Keep the existing `/dashboard/payments` transaction page unchanged. Add a Balance overview at `/dashboard/payments/balances` and gateway detail pages at `/dashboard/payments/balances/[gatewayId]`.
+- Decision: Define a provider-neutral balance port under `modules/payments/contracts`; implement provider SDK calls under `infrastructure/payment-gateways/<provider>`. Balance reporting is separate from the checkout/payment-processing strategy.
+- Decision: Fetch live balances on demand and store currency-separated snapshots on refresh and every 15 minutes. Use `SETTING_READ` for the Admin page and endpoints.
+- Consequence: Stripe is the first balance adapter. Other providers show unsupported until a real balance adapter is implemented. Migration `20261129140000_add_payment_gateway_balance_snapshots` was applied to the local `commerceos` PostgreSQL database on 2026-11-29.

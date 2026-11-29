@@ -47,3 +47,11 @@ The active roadmap sequence is:
 - Do not assume the historical verification results still pass after subsequent changes.
 - Preserve existing uncommitted changes and submodule divergence.
 - Re-check the current roadmap in `ROADMAP_NEXT.md` before changing task order.
+
+## 2026-11-29 — Payment gateway balance reporting
+- Implemented backend provider-neutral balance contract, synchronization/read services, authenticated endpoints, Stripe Balance API adapter, and 15-minute snapshot processor.
+- Implemented Admin Payments → Balance overview at `/dashboard/payments/balances` and gateway details at `/dashboard/payments/balances/[gatewayId]`. Existing customer Payments page remains unchanged.
+- Added `PaymentGatewayBalanceSnapshot` Prisma model and migration `20261129140000_add_payment_gateway_balance_snapshots`.
+- Stripe is the only operational balance adapter; other configured non-manual gateways report unsupported until their real adapter is implemented.
+- Balance overview/detail GET endpoints are read-only and load stored snapshots. `POST /payments/gateways/:gatewayId/balance/refresh` performs the provider fetch and records a snapshot; Admin's Refresh button uses this endpoint. The 15-minute Cron decorator is commented out; scheduled sync is disabled. Balance history uses the shared Admin DataTable with local search and pagination.
+- Backend Nest build and Admin typecheck/changed-file ESLint passed for the manual-refresh and table update. Gateway balance adapter/sync unit tests passed in the broader test run; the broader run still has 4 pre-existing Checkout refund expectation failures (provider refund ID mocks undefined). `git diff --check` passed. Migration `20261129140000_add_payment_gateway_balance_snapshots` was applied to the local `commerceos` PostgreSQL database. No live Stripe API smoke test was run.
