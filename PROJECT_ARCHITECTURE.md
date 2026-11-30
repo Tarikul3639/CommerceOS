@@ -219,3 +219,22 @@ Use `PROJECT_CONTEXT.md` as the fast handoff and this file for orientation. When
 - Generated files are stored privately on the backend filesystem under `DOCUMENT_STORAGE_PATH` (default `backend/storage/documents`, ignored by Git). Configure a persistent volume for deployment; multi-instance deployments should replace the local adapter with shared object storage before scaling horizontally.
 - Admin Order Details contains a Documents section for Invoice, Packing Slip, Shipping Label and Delivery Slip; settled payment/refund transactions can generate their respective receipts. Admin Return Details can generate a Return Slip. Storefront Order Details lists and downloads customer-accessible generated documents.
 - Migration `20261129120000_add_documents` was created but NOT applied. Run migration only after explicit user approval. PDF smoke test using Puppeteer + the invoice template passed; backend, Admin and Storefront typechecks/builds passed in this implementation batch.
+
+
+### AI module composition (2026-12-01)
+- `backend/src/modules/ai` owns provider-neutral AI configuration, registry/factory and future application services. Concrete OpenAI, Google Gemini and Anthropic AI SDK adapters plus credential access live under `backend/src/infrastructure/ai`.
+- `AIModule` binds the `AI_PROVIDER_ADAPTERS` token to the three infrastructure adapters and exports `AIConfigurationService`, `AIProviderRegistry` and `AIProviderFactory`. The module is currently composed but not yet imported by `AppModule`; HTTP endpoints and generation/chat services are still pending.
+
+
+### AI application layer update (2026-12-01)
+- AI request/response DTOs and four application services are now implemented under `backend/src/modules/ai`: streamed chat, text generation, JSON-Schema-constrained object generation, and safe provider metadata listing. `AIModule` registers/exports these services.
+- The AI controller is still empty and `AIModule` is not yet registered in `AppModule`, so these services are not yet exposed as HTTP endpoints.
+
+### AI module application registration (2026-12-01)
+- `AIModule` is imported by the root `AppModule`; its controller endpoints are now mounted by the NestJS application.
+- `AIModule` imports `AuthModule` to use the exported `UserJwtAuthGuard`; the AI endpoints remain staff-authenticated.
+
+
+## AI API integration test coverage (2026-12-01)
+- HTTP-level tests are in `backend/test/ai.e2e-spec.ts`. They cover AI controller routing, DTO validation, the staff-authentication boundary, safe provider metadata, and the streamed chat response.
+- The tests use mocked application services and a mocked guard; they do not contact OpenAI, Google Gemini or Anthropic, and do not verify real JWT cryptographic validation.

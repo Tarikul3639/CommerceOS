@@ -749,3 +749,39 @@ n
 - Defaults remain Email-only when no event setting exists, preserving existing behavior. WhatsApp is offered only where a registered WhatsApp template exists. SMS/Telegram providers and customer-facing in-app inbox are not implemented; authentication emails remain mandatory and outside optional event routing.
 - Verification: Prisma format/validate/generate PASS; backend build PASS; Admin typecheck/build PASS; git diff --check PASS. Added focused dispatcher tests. Full backend suite: 31/32 files passed, 110/114 tests passed; 4 existing checkout payment-event refundId expectation failures remain unrelated to messaging.
 - Migration file is created but NOT applied to the database. Admin event settings API will require applying the new migration before runtime use. No commits or pushes.
+
+
+### 2026-12-01 — AI module dependency injection composition
+- Implemented `backend/src/modules/ai/ai.module.ts` with `AICredentialService`, `AIConfigurationService`, OpenAI/Google/Anthropic adapters, the `AI_PROVIDER_ADAPTERS` array token, `AIProviderRegistry` and `AIProviderFactory`.
+- Bound the adapter token with a factory injecting all three concrete adapters, matching the existing NestJS Strategy registration pattern used by `PaymentModule`.
+- Exported `AIConfigurationService`, `AIProviderRegistry` and `AIProviderFactory` for downstream AI services/modules.
+- Verification: backend `pnpm exec tsc --noEmit` PASS; AI provider strategy Vitest 6/6 PASS; `pnpm build` PASS; targeted ESLint PASS; `git diff --check` PASS.
+- `AIModule` is not yet imported by `AppModule`; controllers and generation/chat services remain pending. No commit or push.
+
+
+### 2026-12-01 — AI DTOs and application services
+- Implemented request DTOs for streamed chat, text generation and JSON-Schema-constrained object generation. Chat history is bounded to 1–50 user/assistant messages; prompt/message/system/schema metadata and generation settings have validation limits.
+- Added `AIProviderResponseDto`, exposing provider ID/name/model/configuration status only; credentials are never returned.
+- Implemented `StreamChatService` with AI SDK `streamText`, `GenerateTextService` with `generateText`, `GenerateObjectService` with `generateObject` + `jsonSchema`, and `GetAIProvidersService` for safe provider metadata.
+- Registered and exported all four services from `AIModule`.
+- Verification: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; targeted ESLint PASS; AI strategy tests 6/6 PASS; `git diff --check` PASS.
+- `AIController` remains empty and `AIModule` is not yet imported by `AppModule`; no HTTP routes are exposed yet. No commit/push.
+
+### 2026-12-01 — AI controller endpoints
+- Added authenticated `AIController` endpoints: `POST /ai/chat` (plain-text streaming), `POST /ai/generate-text`, `POST /ai/generate-object`, and `GET /ai/providers`.
+- The controller delegates to existing application services, streams using AI SDK `pipeTextStreamToResponse`, and exposes provider metadata without credentials.
+- Registered the controller in `AIModule`. `AIModule` is still not imported into `AppModule`, so these endpoints are not mounted in the running application yet; AppModule registration is a separate next step.
+- Verification: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; targeted ESLint PASS; `git diff --check` PASS. No commit or push.
+
+### 2026-12-01 — Register AI module in application
+- Imported `AIModule` into the root `AppModule`, making the AI controller routes part of the NestJS application.
+- `AIModule` imports `AuthModule` so its `UserJwtAuthGuard` dependency resolves within the module boundary; exported `UserJwtAuthGuard` from `AuthModule` for that use.
+- Verification: backend `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; targeted ESLint PASS; `git diff --check` PASS. No commit or push.
+
+
+### 2026-12-01 — AI API integration coverage
+- Added `backend/test/ai.e2e-spec.ts` with HTTP-level integration coverage for provider status, text generation, JSON-Schema object generation, chat streaming, authentication rejection and DTO validation.
+- The test module uses mocked application services and a mocked staff JWT guard. It verifies controller routing, request validation and the authentication boundary without contacting live AI providers. It does not verify real JWT cryptographic validation or provider connectivity.
+- Verification: backend `pnpm test:e2e` PASS (2 files / 8 tests); `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; changed-file ESLint PASS; `git diff --check` PASS.
+- No live AI provider calls, database writes, commits or pushes.
+- Next: optional real-provider smoke test once test credentials are configured, then Admin AI Settings.
