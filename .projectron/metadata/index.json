@@ -4,7 +4,7 @@
   "projectName": "CommerceOS",
   "projectPath": "/home/tarikul3639/Desktop/CommerceOS",
   "createdAt": "2026-11-28T16:19:01.724Z",
-  "updatedAt": "2026-11-29T20:37:15.867Z",
+  "updatedAt": "2026-11-30T11:53:58.608Z",
   "files": {
     "context/PROJECT.md": {
       "updatedAt": "2026-11-28T17:12:00.161Z",
@@ -49,6 +49,14 @@
     "knowledge/prisma-migration-baseline.md": {
       "updatedAt": "2026-11-29T20:37:15.867Z",
       "size": 3016
+    },
+    "knowledge/banner-media-support.md": {
+      "updatedAt": "2026-11-29T23:23:58.464Z",
+      "size": 2781
+    },
+    "knowledge/product-media-support.md": {
+      "updatedAt": "2026-11-30T11:53:58.608Z",
+      "size": 5822
     }
   }
 }
