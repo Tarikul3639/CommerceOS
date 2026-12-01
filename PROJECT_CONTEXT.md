@@ -785,3 +785,15 @@ n
 - Verification: backend `pnpm test:e2e` PASS (2 files / 8 tests); `pnpm exec tsc --noEmit` PASS; `pnpm build` PASS; changed-file ESLint PASS; `git diff --check` PASS.
 - No live AI provider calls, database writes, commits or pushes.
 - Next: optional real-provider smoke test once test credentials are configured, then Admin AI Settings.
+
+
+### 2026-12-01 — Admin AI Settings and database-backed provider routing
+- Added the Admin AI Settings page at `/dashboard/settings/ai`, with OpenAI, Google Gemini and Anthropic provider selection, per-provider model IDs, credential-readiness messaging, refresh/save states and shared SETTING_READ/SETTING_UPDATE permission gating.
+- Added protected backend `GET/PATCH /settings/ai` endpoints. Both routes enforce staff JWT plus server-side Settings permissions.
+- Added singleton Prisma `AISettings` storage for active provider and model IDs. Provider API keys remain backend environment/secret-manager values and are never persisted or returned.
+- Updated AI runtime configuration/factory and text, object and streaming generation services to resolve the active persisted provider/model for each request. Selecting a provider without its backend credential is rejected rather than silently falling back.
+- Added migration `20261201090000_add_ai_settings` and regenerated Prisma Client. Migration was NOT applied; no database migration or DB mutation was run.
+- Added AI Settings navigation and RTK Query integration.
+- Verification: Prisma format/validate/generate PASS; backend TypeScript check/build PASS; AI provider factory tests 6/6 PASS; backend E2E 11/11 PASS; Admin typecheck/build PASS; changed backend/Admin ESLint PASS; both app diff checks PASS.
+- No commits or pushes. Next: configure provider API keys in backend secrets, review/apply the migration, then verify the settings flow against the migrated development database.
+- Final follow-up verification after adding the dedicated AI Settings HTTP integration suite: backend E2E 3 files / 12 tests PASS; changed backend ESLint PASS; changed Admin ESLint PASS; Admin typecheck/build PASS; backend typecheck/build PASS. The earlier 11/11 E2E count above is superseded by this final 12/12 result.

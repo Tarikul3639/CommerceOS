@@ -238,3 +238,11 @@ Use `PROJECT_CONTEXT.md` as the fast handoff and this file for orientation. When
 ## AI API integration test coverage (2026-12-01)
 - HTTP-level tests are in `backend/test/ai.e2e-spec.ts`. They cover AI controller routing, DTO validation, the staff-authentication boundary, safe provider metadata, and the streamed chat response.
 - The tests use mocked application services and a mocked guard; they do not contact OpenAI, Google Gemini or Anthropic, and do not verify real JWT cryptographic validation.
+
+
+## AI provider configuration (2026-12-01)
+- AI domain/application code is under `backend/src/modules/ai`; concrete provider adapters and credential/configuration integration are under `backend/src/infrastructure/ai`.
+- Admin management is `/dashboard/settings/ai` and uses the shared `SETTING_READ` / `SETTING_UPDATE` permission model.
+- Active provider and per-provider model IDs are persisted in singleton `AISettings`; API keys are never stored in the database or exposed to Admin. Keys are backend environment/secret-manager configuration.
+- Runtime AI generation resolves the persisted provider/model on each request; unavailable credentials cause an explicit service-unavailable response and do not trigger a provider fallback.
+- Migration `20261201090000_add_ai_settings` is authored and Prisma Client generated, but migration has not been applied to any database.
