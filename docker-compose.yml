@@ -1,0 +1,125 @@
+name: commerceos
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: commerceos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-commerceos}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - commerceos
+
+  redis:
+    image: redis:7-alpine
+    container_name: commerceos-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - commerceos
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: commerceos-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-commerceos}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ADMIN_URL: ${ADMIN_URL:-http://localhost:4000}
+      STOREFRONT_URL: ${STOREFRONT_URL:-http://localhost:3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4000,http://localhost:3000}
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+    volumes:
+      - backend_documents:/app/storage/documents
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - commerceos
+
+  admin:
+    build:
+      context: ./admin
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: http://backend:5000
+        NEXT_PUBLIC_APP_NAME: CommerceOS
+        NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
+    container_name: commerceos-admin
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      HOSTNAME: 0.0.0.0
+      BACKEND_URL: http://backend:5000
+      NEXT_PUBLIC_APP_NAME: CommerceOS
+      NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
+    ports:
+      - "${ADMIN_PORT:-4000}:4000"
+    depends_on:
+      - backend
+    networks:
+      - commerceos
+
+  storefront:
+    build:
+      context: ./storefront
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: http://backend:5000
+        API_BASE_URL: http://backend:5000/api/v1
+    container_name: commerceos-storefront
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      BACKEND_URL: http://backend:5000
+      API_BASE_URL: http://backend:5000/api/v1
+    ports:
+      - "${STOREFRONT_PORT:-3000}:3000"
+    depends_on:
+      - backend
+    networks:
+      - commerceos
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_documents:
+
+networks:
+  commerceos:
+    driver: bridge

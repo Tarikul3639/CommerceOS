@@ -804,3 +804,10 @@ n
 - Tightened manual settlement on the backend: only MANUAL/CASH transactions can be manually marked PAID; gateway payments remain settled only by verified provider callbacks. Added regression coverage for rejecting a non-manual cash payment.
 - Clarified Admin order status actions: unpaid non-COD orders cannot select fulfillment stages until payment is confirmed; pending COD orders retain the normal fulfillment flow. Backend validation remains authoritative and only recognizes a still-pending MANUAL/CASH payment as the COD exception.
 - Verification: payment/order status service tests 9/9 PASS; backend changed-file ESLint PASS; Admin TypeScript check PASS; Admin changed-file ESLint PASS; Prettier and both app `git diff --check` PASS. Final backend TypeScript check is currently blocked by an unrelated in-progress edit in `inventory/stocks/stock.module.ts`, which imports the unresolved path `../../../messaging/messaging.module.js`; that file and the concurrent messaging/inventory changes were not modified by this task. No schema/migration/database changes, commit or push.
+
+
+### 2026-12-03 — Idempotent categorized product asset seed
+- Added `backend/prisma/seed/product-assets.seed.ts` and `product-assets.runner.ts` to import categorized local images into Cloudinary and create/update matching Product + ProductImage records using deterministic category/filename public IDs.
+- Wired the importer into the main Prisma seed and added the focused `pnpm seed:product-assets` command for repeatable asset-only runs.
+- Imported 47 images: T-Shirts 8, Shoes 15, Watches 15, Pants & Trousers 9. All resulting products are `PROPOSED` for review, with zero placeholder prices; they must be priced and their exact item details reviewed before publication. No unverified sizes, variants or brands were invented.
+- Verification: backend `pnpm exec tsc --noEmit`, `pnpm build`, `git diff --check` and `pnpm seed:product-assets` all passed. Existing unrelated backend changes were preserved. No migration, commit or push.
