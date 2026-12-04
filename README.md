@@ -61,7 +61,7 @@ Default host ports: Admin 4000, Storefront 3000, API 5000, PostgreSQL 5433 and R
 ## Live applications
 
 - [Storefront](https://commerceos-storefront.vercel.app/)
-- [Admin](https://commerceos-admins.vercel.app/)
+- [Admin](https://commerceos-admin-beryl.vercel.app/)
 
 ## Documentation and project governance
 

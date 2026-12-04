@@ -1,6 +1,7 @@
 # CommerceOS — Architecture & Codebase Map
 
-Audit date: 2026-11-28
+Original audit baseline: 2026-11-28  
+Current source verification: 2026-12-04
 This document is a navigation index plus a record of verified findings. It is not a claim that every source line has been exhaustively reviewed. Use targeted file inspection before modifying any feature.
 
 ## 1. Repository layout
@@ -53,7 +54,7 @@ Each app is a separate package/repository with its own `.git` directory. Working
 - `prisma/schema.prisma` configures the generated client and PostgreSQL datasource.
 - Models are split into `prisma/models/*.prisma`: user/access, customer, catalog, product, variant, order/cart/returns, purchase/supplier/returns, payment/gateway config, system/audit/notifications/settings/banners.
 - Migrations live in `prisma/migrations`; seeds live in `prisma/seed`.
-- `discount.prisma` defines coupon-code discounts (PERCENTAGE/FIXED), unique codes, minimum order threshold, optional percentage cap, validity dates, optional total usage cap and staff audit relations. Redemption/usage enforcement is not yet connected to order creation.
+- `discount.prisma` defines coupon-code discounts (PERCENTAGE/FIXED), unique codes, minimum order threshold, optional percentage cap, validity dates, optional total usage cap and staff audit relations. Checkout validates eligible codes, atomically reserves usage capacity, consumes the reservation when an order is finalized, and releases it when a pending checkout is cancelled or expires. Verify the current migration state and database-backed acceptance tests before release.
 
 ### Important backend observations
 - Authentication is split between `UserJwtAuthGuard` and `CustomerJwtAuthGuard`; permission checks are an additional `PermissionsGuard`.
@@ -61,8 +62,8 @@ Each app is a separate package/repository with its own `.git` directory. Working
 - Product store read controller is public by design; admin writes must not be.
 - Order creation uses a Prisma transaction, Decimal arithmetic, duplicate line validation, product/variant validation and conditional variant stock decrement. Stock is represented on ProductVariant.
 - Customer cart add/get/update/remove/clear endpoints are now protected by `CustomerJwtAuthGuard`; customer identity is taken from `@CurrentCustomer('id')`. Admin cart listing is isolated in a separate staff-only controller to avoid mixing customer and staff authentication.
-- Payment records, refund requests and gateway configuration remain owned by their existing feature modules. Checkout-first online processing is implemented separately from legacy Order-based payment reporting. `modules/payments/strategies` owns provider-neutral application ports and strategy registration; `infrastructure/payment-gateways/stripe` implements the Stripe adapter and contains all Stripe SDK types/signature/session/refund calls. Checkout consumes normalized provider events and owns idempotent Order/Payment settlement. Stripe hosted Checkout, webhook verification/normalization, expiry/reconciliation and late-payment refund are wired. SSLCommerz, bKash, Nagad and Rocket are not implemented/available for hosted checkout. Gateway balance reporting is a separate provider-neutral capability under `modules/payments/contracts`, with provider SDK adapters under `infrastructure/payment-gateways/<provider>`; Stripe is the first implemented balance adapter. Balance GET endpoints read stored snapshots without provider calls; the Admin Refresh action invokes a dedicated POST endpoint to fetch and record a new snapshot. The 15-minute Cron decorator is commented out, so no scheduled snapshots are created. Balance history is rendered with the shared Admin DataTable. See `docs/architecture/payment-gateway-balances.md`. Admin refund requests still remain PENDING until a full staff refund-settlement workflow is implemented.
-- `discount.prisma` defines the coupon configuration model. Discount CRUD is implemented, but coupon redemption/checkout application and usage-limit enforcement remain deferred.
+- Payment records, refund workflows and gateway configuration remain owned by their existing feature modules. Checkout-first online processing is implemented separately from Order-based payment reporting. `modules/payments/strategies` owns provider-neutral application ports and strategy registration; `infrastructure/payment-gateways/stripe` implements the Stripe adapter and contains Stripe SDK session, signature, balance and refund calls. Checkout consumes normalized provider events and owns idempotent Order/Payment settlement. The staff refund service reserves a refund and cancellation intent, submits eligible Stripe refunds, and reconciles asynchronous outcomes through verified refund webhooks; order cancellation and stock restoration occur only after all captured payments are fully refunded. SSLCommerz, bKash, Nagad and Rocket are not implemented/available for hosted checkout or automatic refunds. Gateway balance reporting is a separate capability under `modules/payments/contracts`; Stripe is the implemented balance adapter. Balance GET endpoints read stored snapshots; the Admin Refresh action fetches and records a new snapshot. Scheduled balance sync is disabled. See `docs/architecture/payment-gateway-balances.md`.
+- Discount CRUD is implemented, and the checkout service applies eligible coupon codes with atomic usage-limit reservation/consumption and release handling. This replaces the 2026-11-19 CRUD-only status recorded in the historical Discounts integration note below.
 - Backend `.env.example` names `PRISMA_DATABASE_URL`, while `src/config/env.validation.ts`, `src/config/database.config.ts`, `PrismaService` and `prisma.config.ts` use `DATABASE_URL`. Reconcile the example without inspecting real secret files.
 
 ## 3. Admin dashboard
@@ -81,11 +82,10 @@ Routes exist for activity logs, analytics, banners, brands, carts, categories, c
 
 ### Important admin observations
 - `OrdersContent` has a paginated/searchable/filterable order table, detail dialog, status progression and cancellation workflow. `NotificationsContent` has a permission-aware inbox. `EmailsContent` now has a paginated delivery-log table, status filter and details dialog; backend logs actual mail attempts and exposes read-only endpoints behind `EMAIL_READ`. Retry is intentionally unsupported because no safe replay payload is stored. `EmployeesContent` now reuses the staff user contracts for a paginated manager/employee directory and employee creation via a dedicated `POST /users/employees` contract that restricts roles to MANAGER/EMPLOYEE. The backend user list supports a staff-only filter and all user-management routes enforce staff JWT plus USER_* permissions.
-- `PaymentsContent` now provides a paginated/searchable payment and refund transaction table with method/status/type filters and a lazy-loaded detail dialog. The backend payment list query supports payment type filtering and searches transaction reference, invoice number and order ID.
-- Stripe hosted session creation, signature verification, webhook normalization and Checkout settlement are implemented in the backend; the Admin Payments screen remains intentionally read-only. Staff-created refund requests are not yet automatically submitted to providers or marked settled.
-- `ReturnsContent` provides a permission-aware, paginated/searchable order-return table with status filters, lazy-loaded details, and ORDER_UPDATE-gated approve/reject/complete actions. Backend decisions are staff-JWT protected: approve/reject only PENDING returns; complete only APPROVED returns. Approval checks cumulative approved/completed quantities against the ordered quantity using a serializable transaction. Rejection requires a reason and records actor/time. Completion records actor/time and restores stock only for tracked product variants in the same transaction. Refunds are not issued automatically; gateway refund settlement remains separate and unimplemented. A migration adds rejection/completion audit fields; it must be applied in the target database before using these endpoints.
-- The Carts dashboard is implemented as a read-only active-cart overview backed by a staff-protected paginated API. `CART_READ` exists in Admin and backend permission configuration; its migration must be applied before use. Discounts now has a staff-protected CRUD API and Admin coupon management screen; the new discounts migrations must be applied before use. Coupon redemption, checkout application and usage-limit enforcement remain deferred.
-- Settings includes General, Payment Gateway, Shipping, Notification Preferences and Security UI/API surfaces. Mutations in all five settings areas persist actor-attributed Activity Logs in the same Prisma transaction; Size Guide create/update/delete do the same. Banner, Discount, Category, Brand, Supplier and Customer mutations also couple actor audit entries to their database mutations. `GET/PATCH /settings`, `/settings/payment-gateway`, shipping settings and security settings use staff JWT plus dedicated `SETTING_READ/SETTING_UPDATE`; Notification Preferences are also exposed through the Settings module. Gateway settings reject credential-like keys on writes and strip legacy secret-like keys from responses. Payment Gateway is not a separate backend module: its controller, service, DTOs and utility are registered directly in `SettingsModule`. The Admin feature path is `features/settings/components/payment-gateway/` and API/type files use `payment-gateway` naming. Shipping supports district/city flat-rate zones and an optional global free-shipping threshold; checkout/order-total integration is deferred. Notification Preferences persist category toggles for in-app/email; notification creation and operational email sending consult them, but event producer call sites are not comprehensively wired. Security Settings persist and enforce staff access/refresh token lifetimes, remember-me session lifetime, minimum password length, failed-login threshold and lockout duration. Save appears only when the Security form is dirty. Relevant Settings migrations have been created but have NOT been applied.
+- `PaymentsContent` provides a paginated/searchable payment and refund transaction table with method/status/type filters and a lazy-loaded detail dialog. The Admin transaction ledger remains read-only; the order/payment refund action uses the backend refund workflow. Stripe hosted-session creation, verified webhook settlement, staff-initiated Stripe refunds and asynchronous refund-status reconciliation are implemented. Other online payment gateways are not operational.
+- `ReturnsContent` provides a permission-aware, paginated/searchable order-return table with status filters, lazy-loaded details, and ORDER_UPDATE-gated approve/reject/complete actions. Backend decisions are staff-JWT protected: approve/reject only PENDING returns; complete only APPROVED returns. Approval checks cumulative approved/completed quantities against the ordered quantity using a serializable transaction. Rejection requires a reason and records actor/time. Completion records actor/time and restores stock only for tracked product variants in the same transaction. Order-return approval/rejection/completion is separate from payment refunds. Completing an order return restores the returned tracked variant stock, but this return workflow does not itself issue a gateway refund; the separate staff payment-refund workflow supports Stripe. A migration adds rejection/completion audit fields; it must be applied in the target database before using these endpoints.
+- The Carts dashboard is implemented as a read-only active-cart overview backed by a staff-protected paginated API. `CART_READ` exists in Admin and backend permission configuration; its migration must be applied before use. Discounts now has a staff-protected CRUD API and Admin coupon management screen; the new discounts migrations must be applied before use. Checkout now validates coupon eligibility, reserves usage capacity atomically, consumes it when the order is finalized, and releases it when checkout is cancelled or expires.
+- Settings includes General, Payment Gateway, Shipping, Notification Preferences and Security UI/API surfaces. Mutations in all five settings areas persist actor-attributed Activity Logs in the same Prisma transaction; Size Guide create/update/delete do the same. Banner, Discount, Category, Brand, Supplier and Customer mutations also couple actor audit entries to their database mutations. `GET/PATCH /settings`, `/settings/payment-gateway`, shipping settings and security settings use staff JWT plus dedicated `SETTING_READ/SETTING_UPDATE`; Notification Preferences are also exposed through the Settings module. Gateway settings reject credential-like keys on writes and strip legacy secret-like keys from responses. Payment Gateway is not a separate backend module: its controller, service, DTOs and utility are registered directly in `SettingsModule`. The Admin feature path is `features/settings/components/payment-gateway/` and API/type files use `payment-gateway` naming. Shipping supports district/city zones and an optional free-shipping threshold; the checkout service calculates the shipping fee from the customer's destination and server-side checkout subtotal. Notification Preferences persist category toggles for in-app/email; notification creation and operational email sending consult them, but event producer call sites are not comprehensively wired. Security Settings persist and enforce staff access/refresh token lifetimes, remember-me session lifetime, minimum password length, failed-login threshold and lockout duration. Save appears only when the Security form is dirty. Relevant Settings migrations have been created but have NOT been applied.
 - The backend has no global staff-authentication guard. The Admin security audit therefore applies UserJwtAuthGuard + PermissionsGuard at controller/method level. Dashboard/Analytics, customers, stock, size guides, suppliers, Admin product CRUD/images/options/variants, notifications, purchases and purchase returns are now protected. Brand/category write methods are protected while GET catalog reads remain public for storefront use; store/products is intentionally public. Staff logout/logout-all/change-password now require UserJwtAuthGuard.
 - The Prisma Permission enum is being reconciled with Admin permissions.config.ts. Dashboard/Analytics, Customer, Category, Brand, Product Restore, Supplier, Cart and Notification permissions were added with ordered enum/grant migrations. The Admin permission group UI now includes the missing feature groups and Product Restore. Do not use new guarded routes with an existing database until the corresponding migrations and permission grants have been applied.
 - Staff/customer JWT strategies now re-check the current database account on each protected request and reject inactive/deleted accounts; the staff strategy also refreshes role/name/email from the database so stale JWT role claims cannot retain old privileges. CurrentCustomer now reads Passport's request.user payload.
@@ -108,19 +108,25 @@ Routes exist for activity logs, analytics, banners, brands, carts, categories, c
 
 ## 4. Storefront
 
-### Intended route map
-- Public: home, product listing/details, categories, brands, search, cart, checkout, contact/about/legal.
-- Auth: register, login, forgot/reset password, email verification.
-- Account: profile, addresses, orders, returns, notifications, settings.
-- Shared layout: header, footer, mobile navigation.
-- Planned client modules: API client/endpoints/interceptors, auth/session/token helpers, auth/cart/notification/UI stores and hooks.
+### Stack and structure
+- Next.js 16 App Router, React 19, TypeScript and Tailwind CSS 4.
+- `app/` contains route entrypoints; `features/` contains feature-specific APIs, components, hooks, schemas, types and state.
+- `lib/api/base-api.ts` provides browser API requests and `lib/api/server-api.ts` supports server-side fetching.
+- `providers/` configures TanStack Query and theme behavior; Zustand stores transient customer/cart UI state.
+- `proxy.ts` gates customer account routes based on customer cookie presence. Backend guards and ownership checks remain the security boundary.
 
-### Current observed state
-- Storefront package is a minimal Next.js 16.2 + React 19 package.
-- Its README and root layout are still create-next-app boilerplate.
-- Representative tracked page files for home, product listing, cart, checkout, account pages, auth login, header, API client, auth helpers, cart store and hooks are zero bytes.
-- `pnpm build` currently fails TypeScript: `src/app/(account)/account/addresses/page.tsx` is not a module.
-- The homepage now has a server-rendered vertical slice for Hero Banner, Category Showcase, Featured Products, Promotional Banner and New Arrivals. New Arrivals uses the `GET /store/products/new-arrivals` endpoint on `StoreProductsController`; the remaining homepage sections and wider customer workflows are still incomplete.
+### Implemented customer journeys
+- Public discovery: homepage, product listing/details, category and brand pages, search, product filters and order tracking.
+- Shopping: guest/authenticated cart, stock-aware quantity handling, wishlist, address-aware checkout, promo-code validation and payment selection.
+- Customer identity: registration, login, email verification, password reset/change, profile, addresses and account deletion.
+- Customer account: orders/details/documents, returns, payment history, coupons, notifications, settings and wishlist.
+- AI assistant: guest product discovery and public order tracking, with authenticated customer-scoped tools enforced by backend authorization.
+
+### API and rendering behavior
+- Public catalogue pages use server-side fetching; product listing requests are cached with a 60-second revalidation interval.
+- Browser API calls use the same-origin `/api/v1` proxy and cookie credentials; server-side calls use the configured backend origin.
+- Cart operations synchronize remote customer cart state with local guest-cart state. The backend remains authoritative for stock, prices, checkout totals and order creation.
+
 
 ## 5. Build/test baseline (2026-11-18; historical baseline, not a current full-repository audit)
 
@@ -246,3 +252,28 @@ Use `PROJECT_CONTEXT.md` as the fast handoff and this file for orientation. When
 - Active provider and per-provider model IDs are persisted in singleton `AISettings`; API keys are never stored in the database or exposed to Admin. Keys are backend environment/secret-manager configuration.
 - Runtime AI generation resolves the persisted provider/model on each request; unavailable credentials cause an explicit service-unavailable response and do not trigger a provider fallback.
 - Migration `20261201090000_add_ai_settings` is authored and Prisma Client generated, but migration has not been applied to any database.
+
+## Current source verification — 2026-12-04
+
+This section supersedes older implementation-status statements in the dated notes above where they conflict with the current repositories. The review inspected the Admin, Backend and Storefront source trees and selected implementation files; it was not an executed build, test or deployment audit.
+
+### Repository boundaries
+- Workspace: [CommerceOS](https://github.com/Tarikul3639/CommerceOS), with separate Git submodules for [Admin](https://github.com/Tarikul3639/commerceos-admin), [Backend](https://github.com/Tarikul3639/commerceos-backend), [Storefront](https://github.com/Tarikul3639/commerceos-storefront) and [Docs](https://github.com/Tarikul3639/commerceos-docs).
+- Admin and Storefront are independent Next.js applications. Backend is the shared NestJS API and business-rule boundary.
+
+### Current AI implementation
+- `backend/src/modules/ai` is registered in `AppModule` and exposes public, customer and staff AI controllers.
+- Provider adapters for OpenAI, Google Gemini, Anthropic and Meta are implemented under `backend/src/infrastructure/ai/providers/`; provider-neutral selection and orchestration live under `backend/src/modules/ai/strategies/` and `services/`.
+- Streaming chat, text/object generation, tool registry/factory, actor-aware access policies, tool authorization, scoped knowledge resolution and Redis-backed throttling are present in the source tree.
+- The storefront assistant supports public guest discovery and order tracking plus customer-scoped tools. Staff dashboard tools require authenticated staff context and relevant backend permissions. AI access is not an unrestricted administrative agent.
+
+### Current operational boundaries
+- Checkout applies configured shipping-zone/free-shipping rules and eligible coupon codes. Coupon usage is reserved atomically and is consumed or released with the checkout lifecycle.
+- Stripe is the only implemented online hosted-checkout and automatic refund adapter. Manual COD is supported. Other gateway enum values are not proof of working integrations.
+- Staff payment-refund handling submits Stripe refunds and reconciles provider outcomes. Order cancellation/stock restoration is gated on full refund settlement; a customer return workflow is separate and does not automatically initiate a payment refund.
+- MessagingModule currently registers Email (SMTP), WhatsApp (Meta Cloud API) and staff-facing System notification strategies. SMS and Telegram enum values are not currently registered as delivery strategies.
+- Purchase receiving remains blocked because PurchaseItem is not linked to ProductVariant. Purchase returns depend on received purchases, so the normal purchase-return lifecycle is constrained by that blocker.
+- Storefront and Admin feature route inventories are implemented in their respective applications; repository presence alone does not establish production readiness.
+
+### Verification note
+No package install, build, typecheck, test suite, database migration, seed, external payment, or live deployment health check was run during this documentation review. Check the relevant app manifests, migration history and runtime environment before making release-readiness claims.
